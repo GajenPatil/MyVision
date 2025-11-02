@@ -15,6 +15,8 @@ import torch
 import google.generativeai as genai
 import os
 from dotenv import load_dotenv
+from transformers import MarianMTModel, MarianTokenizer
+
 
 # Load environment variables from .env file
 load_dotenv()
@@ -128,6 +130,10 @@ class ModelManager:
             "zebra_crossings": [],
             "annotated_image": None
         }
+
+                # translators: key -> (tokenizer, model)
+        self.translators = {}  # e.g. "en->hi": (tok, model)
+
         
         # --- STEP 1: Run YOLOv8m (exclude traffic light class ID 9)
         yolo_classes_to_keep = [i for i in range(80) if i != 9]
@@ -731,6 +737,27 @@ def generate_voice_description(detections: Dict, frame_width: Optional[int] = No
     
     # Build smart description
     description_parts = []
+                # Load MarianMT translation models for Hindi and Marathi fallbacks
+            try:
+                print("🔄 Loading MarianMT translation models...")
+                # english -> hindi
+                self.translators["en->hi"] = (
+                    MarianTokenizer.from_pretrained("Helsinki-NLP/opus-mt-en-hi"),
+                    MarianMTModel.from_pretrained("Helsinki-NLP/opus-mt-en-hi")
+                )
+                # english -> marathi (use en-mr if available; fallback to en-hi if not)
+                try:
+                    self.translators["en->mr"] = (
+                        MarianTokenizer.from_pretrained("Helsinki-NLP/opus-mt-en-mr"),
+                        MarianMTModel.from_pretrained("Helsinki-NLP/opus-mt-en-mr")
+                    )
+                except Exception:
+                    # If en->mr isn't available, you can translate en->hi or keep english
+                    print("⚠️ Marian en->mr not available; Marathi fallback disabled.")
+                print("✅ MarianMT translators loaded (where available).")
+            except Exception as trans_err:
+                print(f"⚠️ Error loading MarianMT translators: {trans_err}")
+
     
     # 1. Traffic Light Status (Infrastructure)
     if traffic_lights:
